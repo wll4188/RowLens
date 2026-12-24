@@ -2,7 +2,7 @@
 
 **Compare two spreadsheet selections in your browser.** Match on multiple columns, even if rows and columns moved. No installation, account, analytics or server.
 
-[Download index.html](https://raw.githubusercontent.com/wll4188/RowLens/main/index.html) (save as HTML) or clone this repository and open `index.html` locally.
+**[Try the live demo](https://wll4188.github.io/RowLens/)** · [Download index.html](https://github.com/wll4188/RowLens/releases/latest/download/index.html) or clone this repository and open `index.html` locally.
 
 ![A sample order comparison showing one changed, one added and one removed row](preview.png)
 
