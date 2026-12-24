@@ -2,6 +2,18 @@
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>RowLens · Spreadsheet diff</title>
+<meta name="referrer" content="no-referrer">
+<link rel="canonical" href="https://wll4188.github.io/RowLens/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://wll4188.github.io/RowLens/">
+<meta property="og:title" content="RowLens · Compare two spreadsheet selections">
+<meta property="og:description" content="Order 001 has two items. Find the one quantity that changed, even when someone sorted the rows. Try it with Excel or CSV.">
+<meta property="og:image" content="https://wll4188.github.io/RowLens/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Which order changed? Two rows share an order number. Only the tea changed.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="description" content="Order 001 has two items. Find the one quantity that changed, even when someone sorted the rows. Try it with Excel or CSV.">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f4f6f3;color:#17362e;font:16px/1.55 system-ui,sans-serif}main{max-width:1080px;margin:auto;padding:32px 5%}
 header,.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}strong{font-size:22px;margin-right:auto}strong:before{content:"◩";color:#128257;margin-right:8px}
@@ -26,9 +38,15 @@ textarea{display:block}
 #status{overflow-wrap:anywhere}
 [hidden]{display:none!important}
 @media(max-width:650px){main{padding:22px 4%}#keys{width:165px}#run{margin:0}#filter{max-width:100%}}
+header nav{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-weight:550;font-size:14px}
+header nav a{color:#096548;text-decoration:none}
+header nav a:hover{text-decoration:underline}
+@media(max-width:470px){header nav{width:100%;justify-content:space-between}}
 </style>
 <body><main>
-<header><strong>RowLens</strong><span id="local"></span><button id="lang"></button></header>
+<header><strong>RowLens</strong><span id="local"></span>
+<nav><a id="download" href="https://github.com/wll4188/RowLens/releases/latest/download/index.html">Save offline</a>
+<a href="https://github.com/wll4188/RowLens">GitHub ↗</a><button id="lang"></button></nav></header>
 <h1 id="title"></h1><p id="intro"></p>
 <section>
 <div><div class="files"><label id="before" for="a"></label><button data-open="a"></button></div><textarea id="a" spellcheck="false"></textarea></div>
@@ -208,7 +226,7 @@ function language(){
   document.documentElement.lang=zh?'zh-CN':'en';
   const copy={local:['Offline · No uploads','离线运行 · 数据不上传'],lang:['中文','English'],title:['What changed in your sheet?','两版表格，哪里变了？'],intro:['Paste two ranges with headers from Excel or Sheets. Match rows by one or more columns, separated by commas.','从 Excel 或在线表格复制两块带表头的数据。按列名匹配行，多个列名用逗号分隔。'],before:['A   /   Before','A   /   旧表'],after:['B   /   After','B   /   新表'],keyLabel:['Match by','匹配列'],demo:['Example','示例'],clear:['Clear','清空'],run:['Compare →','开始比对 →']};
   Object.assign(copy,{
-    settings:['Comparison options','比对选项'],skipLabel:['Ignore columns','忽略列'],
+    download:['Save offline','下载离线版'],settings:['Comparison options','比对选项'],skipLabel:['Ignore columns','忽略列'],
     trimLabel:['Trim non-key cells','忽略非键值首尾空格'],schemaLabel:['Compare shared columns only','仅比对共有列'],
     save:['Export all JSON','导出完整 JSON']
   });
@@ -262,5 +280,7 @@ $('demo').onclick=()=>{
   $('b').value=head+'001\tCoffee\t8\n001\tTea\t16\n003\tJuice\t6';
   $('keys').value='Order, SKU';render();
 };
+if(location.hash==='#zh')zh=true;
+if(location.hash==='#en')zh=false;
 language();$('demo').click();
 </script></body></html>

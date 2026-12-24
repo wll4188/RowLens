@@ -1,10 +1,10 @@
 # RowLens
 
-**Compare two spreadsheet selections in your browser.** Match on multiple columns, even if rows and columns moved. No installation, account, analytics or server.
+Order 001 has two items. Someone sorted the rows and changed the quantity of tea from 12 to 16. Match by order number alone and you’ll miss which item changed. RowLens lets you match on both `Order` and `SKU`.
 
 **[Try the live demo](https://wll4188.github.io/RowLens/)** · [Download index.html](https://github.com/wll4188/RowLens/releases/latest/download/index.html) or clone this repository and open `index.html` locally.
 
-![A sample order comparison showing one changed, one added and one removed row](preview.png)
+[![A sample order comparison showing one changed, one added and one removed row](preview.png)](https://wll4188.github.io/RowLens/#zh)
 
 ## Try it in 30 seconds
 
@@ -14,7 +14,7 @@
 
 ## 中文用法
 
-下载并双击打开 index.html，点击右上角切换语言。清空示例，从 Excel 复制两块带表头的区域，填写匹配列，例如「订单号, 商品编码」。行列换序不影响匹配。遇到重复键会提示记录位置，避免漏掉同一订单的第二个商品。
+[打开中文示例](https://wll4188.github.io/RowLens/#zh)。把匹配列从 `Order, SKU` 改成 `Order`，再点比对，就会看到同一订单有两行。用自己的表时，先清空示例，再从 Excel 复制两块带表头的区域，或者直接打开 CSV / TSV 文件。
 
 ## Scope
 
