@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>RowLens · Spreadsheet diff</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f3;color:#17362e;font:16px/1.55 system-ui,sans-serif}main{max-width:1080px;margin:auto;padding:32px 5%}
+header,.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}strong{font-size:22px;margin-right:auto}strong:before{content:"◩";color:#128257;margin-right:8px}
+h1{font-size:clamp(31px,5vw,52px);line-height:1.1;letter-spacing:-.045em;margin:44px 0 12px}p{color:#546a61;margin:0 0 28px}
+section{display:grid;grid-template-columns:1fr 1fr;gap:18px}label,b{font-size:14px;font-weight:650}
+textarea,button,input{font:inherit;border:1px solid #c7d5cc;background:white;color:inherit;border-radius:9px;padding:9px 14px}
+textarea{width:100%;margin:8px 0 16px;resize:vertical;min-height:150px;font:14px/1.8 Consolas,monospace;tab-size:12;white-space:pre}
+button{cursor:pointer;font-size:14px;font-weight:600}button:hover{border-color:#178251}button:disabled{opacity:.45;cursor:default}
+#run{background:#096548;color:white;padding:11px 24px;margin-left:auto}#keys{max-width:100%;width:230px}#status{margin:24px 0 12px;font-weight:650}#box{overflow:auto;max-height:52vh}
+table{width:100%;border-spacing:0;text-align:left;font-size:14px;background:white}td,th{padding:12px;border-bottom:1px solid #e1e7e1;white-space:pre-wrap;overflow-wrap:anywhere;min-width:95px}th{position:sticky;top:0;background:#e4eee7}
+tr.add td:first-child{color:#08764a}tr.remove td:first-child{color:#ad392f}tr.change td:first-child{color:#945706}
+@media(max-width:650px){section{grid-template-columns:1fr;gap:0}textarea{min-height:105px}#run{margin:0}header span{display:none}}
+</style>
+<main>
+<header><strong>RowLens</strong><span id="local"></span><button id="lang"></button></header>
+<h1 id="title"></h1><p id="intro"></p>
+<section><label><span id="before"></span><textarea id="a" spellcheck="false"></textarea></label><label><span id="after"></span><textarea id="b" spellcheck="false"></textarea></label></section>
+<div class="bar"><label><span id="keyLabel"></span> <input id="keys" value="Order, SKU" spellcheck="false"></label><button id="demo"></button><button id="clear"></button><button id="run"></button></div>
+<div id="status" role="status"></div><div id="box"></div>
+</main>
+<script>
+'use strict';
+// Parse quoted spreadsheet cells, including embedded tabs and line breaks.
+// Empty records are skipped, but an explicit row of empty cells is validated.
+function parse(text){
+  const rows=[];
+  let row=[], cell='', quoted=false, closed=false, started=false;
+  text=text.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n');
+  for(let i=0;i<=text.length;i++){
+    const c=text[i] ?? '\n';
+    if(quoted){
+      if(c!=='"') cell+=c;
+      else if(text[i+1]==='"'){cell+='"';i++}
+      else {quoted=false;closed=true}
+    } else if(c==='\t'||c==='\n'){
+      if(c==='\t'||started||row.length) row.push(cell);
+      if(c==='\n'){if(row.length)rows.push(row);row=[]}
+      cell='';closed=started=false;
+    } else {
+      if(closed) throw Error('Invalid quoted cell / 引号后有多余字符');
+      if(!started && c==='"') quoted=true;
+      else cell+=c;
+      started=true;
+    }
+  }
+  if(quoted) throw Error('Unclosed quote / 引号未闭合');
+  return rows;
+}
+function indexed(text,keys,side){
+  const [headers=[],...rows]=parse(text);
+  function fail(msg){throw Error(side+' · '+msg)}
+  if(!headers.length||headers.some(h=>!h.trim())||new Set(headers).size!==headers.length)
+    fail('Missing or duplicate header / 表头缺失或重复');
+  for(const k of keys) if(!headers.includes(k)) fail('Unknown key / 找不到键列 '+k);
+  const map=new Map();
+  rows.forEach((values,i)=>{
+    if(values.length!==headers.length) fail('Wrong width / 列数异常 #'+(i+2));
+    const record=new Map(headers.map((h,j)=>[h,values[j]]));
+    const parts=keys.map(k=>record.get(k));
+    if(parts.some(v=>!v.trim())) fail('Empty key / 空键 #'+(i+2));
+    // JSON tuples keep ["a|b","c"] distinct from ["a","b|c"].
+    const id=JSON.stringify(parts);
+    if(map.has(id)) fail('Duplicate key / 重复键 '+id+' #'+map.get(id).line+' & #'+(i+2));
+    map.set(id,{record,line:i+2});
+  });
+  return {headers,map};
+}
+function compare(a,b,keyText){
+  const keys=keyText.split(/[,，]/).map(s=>s.trim());
+  if(keys.includes('')||new Set(keys).size!==keys.length) throw Error('Check key columns / 请检查键列');
+  const old=indexed(a,keys,'A'), now=indexed(b,keys,'B');
+  if(old.headers.length!==now.headers.length||old.headers.some(h=>!now.headers.includes(h)))
+    throw Error('Column sets differ / 两表列名不一致');
+  const changes=[], counts=[0,0,0,0];
+  for(const id of new Set([...old.map.keys(),...now.map.keys()])){
+    const x=old.map.get(id)?.record,y=now.map.get(id)?.record;
+    const fields=old.headers.filter(h=>!keys.includes(h)&&x?.get(h)!==y?.get(h));
+    const kind=!x?0:!y?1:fields.length?2:3;
+    counts[kind]++;
+    if(kind===3)continue;
+    if(!fields.length)changes.push([kind,id,'—','—','—']);
+    for(const h of fields)changes.push([kind,id,h,x?.get(h)??'—',y?.get(h)??'—']);
+  }
+  return {changes,counts};
+}
+</script>
+<script>
+const $=id=>document.getElementById(id);
+let zh=navigator.language.startsWith('zh');
+const t=(en,cn)=>zh?cn:en;
+function reset(){ $('box').replaceChildren();$('status').textContent='' }
+function render(){
+  reset();
+  try{
+    const {changes,counts}=compare($('a').value,$('b').value,$('keys').value);
+    const labels=t(['Added','Removed','Changed','Same'],['新增','删除','修改','未变']);
+    $('status').textContent=counts.map((n,i)=>labels[i]+' '+n).join('   ·   ')+(changes.length>500?t(' (first 500 details)','（仅展示前 500 条明细）'):'');
+    if(!changes.length)return;
+    const table=document.createElement('table');
+    // Never interpret pasted data as HTML.
+    function line(values,kind){
+      const tr=table.insertRow();
+      tr.className=['add','remove','change'][kind]||'';
+      for(const v of values){
+        const cell=document.createElement(kind===undefined?'th':'td');
+        cell.textContent=v===''?'""':v;tr.append(cell);
+      }
+    }
+    line(t(['Status','Key','Column','Before','After'],['状态','匹配键','字段','原值','新值']));
+    for(const [kind,...rest] of changes.slice(0,500))line([labels[kind],...rest],kind);
+    $('box').append(table);
+  }catch(e){$('status').textContent=e.message}
+}
+function language(){
+  document.documentElement.lang=zh?'zh-CN':'en';
+  const copy={local:['Offline · No uploads','离线运行 · 数据不上传'],lang:['中文','English'],title:['What changed in your sheet?','两版表格，哪里变了？'],intro:['Paste two ranges with headers from Excel or Sheets. Match rows by one or more columns, separated by commas.','从 Excel 或在线表格复制两块带表头的数据。按列名匹配行，多个列名用逗号分隔。'],before:['A   /   Before','A   /   旧表'],after:['B   /   After','B   /   新表'],keyLabel:['Match by','匹配列'],demo:['Example','示例'],clear:['Clear','清空'],run:['Compare →','开始比对 →']};
+  for(const [id,pair] of Object.entries(copy))$(id).textContent=t(...pair);
+}
+$('lang').onclick=()=>{zh=!zh;language();if($('status').textContent)render()};
+$('run').onclick=render;
+for(const id of ['a','b','keys'])$(id).oninput=reset;
+$('clear').onclick=()=>{for(const id of ['a','b','keys'])$(id).value='';reset();$('a').focus()};
+$('demo').onclick=()=>{
+  const head='Order\tSKU\tQty\n';
+  $('a').value=head+'001\tTea\t12\n001\tCoffee\t8\n002\tMilk\t4';
+  $('b').value=head+'001\tCoffee\t8\n001\tTea\t16\n003\tJuice\t6';
+  $('keys').value='Order, SKU';render();
+};
+language();$('demo').click();
+</script></html>
