@@ -18,10 +18,20 @@
 
 ## Scope
 
-- Tab-separated clipboard text only. Both selections must have the same unique headers. Use simple key names without commas or surrounding spaces.
+- Paste tab-separated cells or open UTF-8 CSV and TSV files up to 8 MB each. CSV uses commas and double quotes. Use unique column names. Key and ignored column names cannot contain commas or surrounding spaces.
+- By default column names must match. Select **Compare shared columns only** to list new and removed columns separately. **Ignore columns** removes volatile values such as timestamps from comparison. Trimming applies to non-key cells only.
 - Compares exact displayed text, including leading zeros. Formatting, underlying formulas and workbook files are outside scope. A key edit counts as removal and addition.
-- Counts refer to rows. The table shows the first 500 field details. Blank records are skipped. A dash marks an absent value, double quotes mark an empty string.
+- Counts refer to rows. Filter by status or search the details, 100 per page. Export saves **all** changes as JSON, regardless of filters. Missing values are null. Blank records are skipped.
 - Processing runs in the current tab. For sensitive data use the downloaded file in a trusted offline browser.
+
+## Terminal
+
+```sh
+node cli.cjs "Order,SKU" old.csv new.tsv
+node cli.cjs --check --ignore Updated --trim --shared id old.csv new.csv
+```
+
+The CLI prints JSON. With `--check`, changes to rows or columns exit 1. Invalid input exits 2. Output includes key values and cell contents. Keep private files and reports out of public logs.
 
 ## Development
 

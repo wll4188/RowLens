@@ -14,19 +14,48 @@ button{cursor:pointer;font-size:14px;font-weight:600}button:hover{border-color:#
 table{width:100%;border-spacing:0;text-align:left;font-size:14px;background:white}td,th{padding:12px;border-bottom:1px solid #e1e7e1;white-space:pre-wrap;overflow-wrap:anywhere;min-width:95px}th{position:sticky;top:0;background:#e4eee7}
 tr.add td:first-child{color:#08764a}tr.remove td:first-child{color:#ad392f}tr.change td:first-child{color:#945706}
 @media(max-width:650px){section{grid-template-columns:1fr;gap:0}textarea{min-height:105px}#run{margin:0}header span{display:none}}
+select{background:white;color:inherit;border:1px solid #c7d5cc;border-radius:7px;padding:8px 12px;font:inherit}
+details{margin-top:15px;color:#476057}summary{cursor:pointer;font-size:14px}
+details .bar{margin-top:12px}
+.files{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.files button{padding:4px 10px;background:transparent}
+textarea{display:block}
+#tools{margin-bottom:14px;font-size:14px;gap:8px}
+#filter{min-width:110px;flex:1}
+#stats{margin-right:auto}
+#status{overflow-wrap:anywhere}
+[hidden]{display:none!important}
+@media(max-width:650px){main{padding:22px 4%}#keys{width:165px}#run{margin:0}#filter{max-width:100%}}
 </style>
-<main>
+<body><main>
 <header><strong>RowLens</strong><span id="local"></span><button id="lang"></button></header>
 <h1 id="title"></h1><p id="intro"></p>
-<section><label><span id="before"></span><textarea id="a" spellcheck="false"></textarea></label><label><span id="after"></span><textarea id="b" spellcheck="false"></textarea></label></section>
+<section>
+<div><div class="files"><label id="before" for="a"></label><button data-open="a"></button></div><textarea id="a" spellcheck="false"></textarea></div>
+<div><div class="files"><label id="after" for="b"></label><button data-open="b"></button></div><textarea id="b" spellcheck="false"></textarea></div>
+</section>
+<input type="file" accept=".csv,.tsv,.txt" id="file" hidden>
 <div class="bar"><label><span id="keyLabel"></span> <input id="keys" value="Order, SKU" spellcheck="false"></label><button id="demo"></button><button id="clear"></button><button id="run"></button></div>
-<div id="status" role="status"></div><div id="box"></div>
+<details id="options"><summary id="settings"></summary>
+<div class="bar">
+<label><span id="skipLabel"></span> <input id="skip"></label>
+<label><input id="trim" type="checkbox"> <span id="trimLabel"></span></label>
+<label><input id="schema" type="checkbox"> <span id="schemaLabel"></span></label>
+</div></details>
+<div id="status" role="status"></div>
+<div class="bar" id="tools" hidden>
+  <select id="kind" aria-label="Status"></select>
+  <input type="search" id="filter" spellcheck="false">
+  <button id="save"></button>
+  <button id="prev" aria-label="Previous">←</button><span id="page"></span><button id="next" aria-label="Next">→</button>
+</div>
+<div id="box"></div>
 </main>
 <script>
 'use strict';
 // Parse quoted spreadsheet cells, including embedded tabs and line breaks.
 // Empty records are skipped, but an explicit row of empty cells is validated.
-function parse(text){
+function parse(text,delimiter='\t'){
   const rows=[];
   let row=[], cell='', quoted=false, closed=false, started=false;
   text=text.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n');
@@ -36,8 +65,8 @@ function parse(text){
       if(c!=='"') cell+=c;
       else if(text[i+1]==='"'){cell+='"';i++}
       else {quoted=false;closed=true}
-    } else if(c==='\t'||c==='\n'){
-      if(c==='\t'||started||row.length) row.push(cell);
+    } else if(c===delimiter||c==='\n'){
+      if(c===delimiter||started||row.length) row.push(cell);
       if(c==='\n'){if(row.length)rows.push(row);row=[]}
       cell='';closed=started=false;
     } else {
@@ -49,6 +78,16 @@ function parse(text){
   }
   if(quoted) throw Error('Unclosed quote / 引号未闭合');
   return rows;
+}
+// The editor always uses TSV. Quote cells on conversion so literal tabs,
+// newlines and leading quotes survive the second parse.
+function fromFile(text,filename){
+  if(text.includes('\0')) throw Error('Use UTF-8 text / 请使用 UTF-8 文本');
+  if(!/\.csv$/i.test(filename))return text;
+  function escapeCell(value){
+    return !value || /["\t\n]/.test(value)?'"'+value.replaceAll('"','""')+'"':value;
+  }
+  return parse(text,',').map(row=>row.map(escapeCell).join('\t')).join('\n');
 }
 function indexed(text,keys,side){
   const [headers=[],...rows]=parse(text);
@@ -69,37 +108,87 @@ function indexed(text,keys,side){
   });
   return {headers,map};
 }
-function compare(a,b,keyText){
+function compare(a,b,keyText,options={}){
   const keys=keyText.split(/[,，]/).map(s=>s.trim());
   if(keys.includes('')||new Set(keys).size!==keys.length) throw Error('Check key columns / 请检查键列');
   const old=indexed(a,keys,'A'), now=indexed(b,keys,'B');
-  if(old.headers.length!==now.headers.length||old.headers.some(h=>!now.headers.includes(h)))
-    throw Error('Column sets differ / 两表列名不一致');
+  const added=now.headers.filter(h=>!old.headers.includes(h));
+  const removed=old.headers.filter(h=>!now.headers.includes(h));
+  if((added.length||removed.length)&&!options.schema)
+    throw Error('Column sets differ / 两表列名不一致 · +'+JSON.stringify(added)+' −'+JSON.stringify(removed));
+  const ignored=(options.skip||'').split(/[,，]/).map(s=>s.trim()).filter(Boolean);
+  for(const field of ignored){
+    if(keys.includes(field)||!old.headers.includes(field)||!now.headers.includes(field))
+      throw Error('Cannot ignore this field / 无法忽略该列 '+field);
+  }
+  const common=old.headers.filter(h=>now.headers.includes(h)&&!keys.includes(h)&&!ignored.includes(h));
+  const normalize=value=>options.trim?value?.trim():value;
   const changes=[], counts=[0,0,0,0];
   for(const id of new Set([...old.map.keys(),...now.map.keys()])){
     const x=old.map.get(id)?.record,y=now.map.get(id)?.record;
-    const fields=old.headers.filter(h=>!keys.includes(h)&&x?.get(h)!==y?.get(h));
+    const fields=common.filter(h=>normalize(x?.get(h))!==normalize(y?.get(h)));
     const kind=!x?0:!y?1:fields.length?2:3;
     counts[kind]++;
     if(kind===3)continue;
-    if(!fields.length)changes.push([kind,id,'—','—','—']);
-    for(const h of fields)changes.push([kind,id,h,x?.get(h)??'—',y?.get(h)??'—']);
+    if(!fields.length)changes.push([kind,id,null,null,null]);
+    for(const h of fields)changes.push([kind,id,h,x?.get(h)??null,y?.get(h)??null]);
   }
-  return {changes,counts};
+  return {changes,counts,added,removed,keys,ignored,trim:!!options.trim};
+}
+function report(result){
+  const {changes,...summary}=result;
+  const [added,removed,changed,same]=result.counts;
+  return {...summary,counts:{added,removed,changed,same},changes:changes.map(([kind,id,column,before,after])=>({
+    status:['added','removed','changed'][kind],key:JSON.parse(id),column,before,after
+  }))};
+}
+function selectDetails(rows,kind,term){
+  const query=term.toLowerCase();
+  return rows.filter(([k,...fields])=>(kind==='all'||k===Number(kind))&&
+    (!query||fields.some(v=>v!==null&&v.toLowerCase().includes(query))));
+
 }
 </script>
 <script>
 const $=id=>document.getElementById(id);
 let zh=navigator.language.startsWith('zh');
 const t=(en,cn)=>zh?cn:en;
-function reset(){ $('box').replaceChildren();$('status').textContent='' }
+let result, page=0, target;
+const pageSize=100;
+const labels=()=>t(['Added','Removed','Changed','Same'],['新增','删除','修改','未变']);
+function reset(){
+  result=null;
+  page=0;
+  $('filter').value='';
+  $('kind').value='all';
+  $('tools').hidden=true;
+  $('box').replaceChildren();
+  $('status').textContent='';
+}
 function render(){
   reset();
   try{
-    const {changes,counts}=compare($('a').value,$('b').value,$('keys').value);
-    const labels=t(['Added','Removed','Changed','Same'],['新增','删除','修改','未变']);
-    $('status').textContent=counts.map((n,i)=>labels[i]+' '+n).join('   ·   ')+(changes.length>500?t(' (first 500 details)','（仅展示前 500 条明细）'):'');
-    if(!changes.length)return;
+    result=compare($('a').value,$('b').value,$('keys').value,{
+      skip:$('skip').value,trim:$('trim').checked,schema:$('schema').checked
+    });
+    $('tools').hidden=false;
+    show();
+  }catch(e){$('status').textContent=e.message}
+}
+function show(){
+    if(!result)return;
+    $('box').replaceChildren();
+    const names=labels();
+    const {counts,added,removed}=result;
+    let status=counts.map((n,i)=>names[i]+' '+n).join('   ·   ');
+    if(added.length||removed.length)status+=t(' · Columns ',' · 字段变动 ')+'+'+JSON.stringify(added)+' −'+JSON.stringify(removed);
+    $('status').textContent=status;
+    const rows=selectDetails(result.changes,$('kind').value,$('filter').value);
+    const start=page*pageSize;
+    $('prev').disabled=!page;
+    $('next').disabled=start+pageSize>=rows.length;
+    $('page').textContent=rows.length?(start+1)+'–'+Math.min(rows.length,start+pageSize)+' / '+rows.length:'0';
+    if(!rows.length)return;
     const table=document.createElement('table');
     // Never interpret pasted data as HTML.
     function line(values,kind){
@@ -107,28 +196,71 @@ function render(){
       tr.className=['add','remove','change'][kind]||'';
       for(const v of values){
         const cell=document.createElement(kind===undefined?'th':'td');
-        cell.textContent=v===''?'""':v;tr.append(cell);
+        cell.textContent=v===null?'—':v===''?'""':v;tr.append(cell);
       }
     }
     line(t(['Status','Key','Column','Before','After'],['状态','匹配键','字段','原值','新值']));
-    for(const [kind,...rest] of changes.slice(0,500))line([labels[kind],...rest],kind);
+    for(const [kind,...rest] of rows.slice(start,start+pageSize))line([names[kind],...rest],kind);
     $('box').append(table);
-  }catch(e){$('status').textContent=e.message}
+    $('box').scrollTop=0;
 }
 function language(){
   document.documentElement.lang=zh?'zh-CN':'en';
   const copy={local:['Offline · No uploads','离线运行 · 数据不上传'],lang:['中文','English'],title:['What changed in your sheet?','两版表格，哪里变了？'],intro:['Paste two ranges with headers from Excel or Sheets. Match rows by one or more columns, separated by commas.','从 Excel 或在线表格复制两块带表头的数据。按列名匹配行，多个列名用逗号分隔。'],before:['A   /   Before','A   /   旧表'],after:['B   /   After','B   /   新表'],keyLabel:['Match by','匹配列'],demo:['Example','示例'],clear:['Clear','清空'],run:['Compare →','开始比对 →']};
+  Object.assign(copy,{
+    settings:['Comparison options','比对选项'],skipLabel:['Ignore columns','忽略列'],
+    trimLabel:['Trim non-key cells','忽略非键值首尾空格'],schemaLabel:['Compare shared columns only','仅比对共有列'],
+    save:['Export all JSON','导出完整 JSON']
+  });
+  const selected=$('kind').value;
+  $('kind').replaceChildren(new Option(t('All changes','全部变动'),'all'),
+    ...labels().slice(0,3).map((name,i)=>new Option(name,String(i))));
+  $('kind').value=selected||'all';
+  $('filter').placeholder=t('Find in changes','搜索明细');
+  for(const button of document.querySelectorAll('[data-open]'))button.textContent=t('Open CSV / TSV','打开 CSV / TSV');
   for(const [id,pair] of Object.entries(copy))$(id).textContent=t(...pair);
 }
-$('lang').onclick=()=>{zh=!zh;language();if($('status').textContent)render()};
+$('lang').onclick=()=>{zh=!zh;language();show()};
+$('prev').onclick=()=>{page--;show()};
+$('next').onclick=()=>{page++;show()};
+$('kind').onchange=$('filter').oninput=()=>{page=0;show()};
+$('save').onclick=()=>{
+  if(!result)return;
+  const blob=new Blob([JSON.stringify(report(result),null,2)],{type:'application/json'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='rowlens.json';
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+};
+for(const button of document.querySelectorAll('[data-open]')){
+  button.onclick=()=>{target=button.dataset.open;$('file').click()};
+}
+$('file').onchange=async()=>{
+  const file=$('file').files[0], side=target;
+  if(!file)return;
+  reset();
+  try{
+    if(file.size>8000000)throw Error(t('File exceeds 8 MB','文件超过 8 MB'));
+    const converted=fromFile(await file.text(),file.name);
+    reset();
+    $(side).value=converted;
+  }catch(e){$('status').textContent=e.message}
+  finally{$('file').value=''}
+};
 $('run').onclick=render;
-for(const id of ['a','b','keys'])$(id).oninput=reset;
-$('clear').onclick=()=>{for(const id of ['a','b','keys'])$(id).value='';reset();$('a').focus()};
+for(const id of ['a','b','keys','skip','trim','schema'])$(id).oninput=reset;
+function clearOptions(){
+  $('skip').value='';
+  $('trim').checked=$('schema').checked=$('options').open=false;
+}
+$('clear').onclick=()=>{for(const id of ['a','b','keys'])$(id).value='';clearOptions();reset();$('a').focus()};
 $('demo').onclick=()=>{
+  clearOptions();
   const head='Order\tSKU\tQty\n';
   $('a').value=head+'001\tTea\t12\n001\tCoffee\t8\n002\tMilk\t4';
   $('b').value=head+'001\tCoffee\t8\n001\tTea\t16\n003\tJuice\t6';
   $('keys').value='Order, SKU';render();
 };
 language();$('demo').click();
-</script></html>
+</script></body></html>
