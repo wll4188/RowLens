@@ -1,19 +1,19 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
-<title>RowLens · Spreadsheet diff</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>RowLens · Compare Excel and CSV files offline</title>
 <meta name="referrer" content="no-referrer">
 <link rel="canonical" href="https://wll4188.github.io/RowLens/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://wll4188.github.io/RowLens/">
-<meta property="og:title" content="RowLens · Compare two spreadsheet selections">
+<meta property="og:title" content="RowLens · Compare Excel files by one or more columns">
 <meta property="og:description" content="Order 001 has two items. Find the one quantity that changed, even when someone sorted the rows. Try it with Excel or CSV.">
 <meta property="og:image" content="https://wll4188.github.io/RowLens/share.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Which order changed? Two rows share an order number. Only the tea changed.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="description" content="Order 001 has two items. Find the one quantity that changed, even when someone sorted the rows. Try it with Excel or CSV.">
+<meta name="description" content="Compare Excel sheets, CSV or pasted ranges by multiple keys in your browser. Save a two-sheet Excel change report.">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f4f6f3;color:#17362e;font:16px/1.55 system-ui,sans-serif}main{max-width:1080px;margin:auto;padding:32px 5%}
 header,.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}strong{font-size:22px;margin-right:auto}strong:before{content:"◩";color:#128257;margin-right:8px}
@@ -42,6 +42,24 @@ header nav{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-weight:5
 header nav a{color:#096548;text-decoration:none}
 header nav a:hover{text-decoration:underline}
 @media(max-width:470px){header nav{width:100%;justify-content:space-between}}
+/* Keep long names and the original grid inside their column on small screens. */
+section>div{min-width:0}
+section .drop{outline:2px dashed #137353;outline-offset:6px}
+#choose{margin:0 0 18px;gap:7px}
+#choose button{font:13px Consolas,monospace;padding:5px 11px;border-radius:6px;overflow-wrap:anywhere}
+#choose button[aria-pressed=true]{background:#d9efe0;color:#09422e;border-color:#87b69c}
+#choose span{color:#53665e;font-size:13px}
+.files button{font-size:13px}
+.sheets{display:flex;align-items:center;gap:8px;font-size:13px;margin-top:10px}
+.sheets span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0;flex:1}
+.sheets select{max-width:64%;min-width:80px;padding:5px}
+#excel{background:#ebf7f0;border-color:#a3c6ab;color:#064e35}
+#notice{font-size:13px;line-height:1.5;margin:16px 0 0;color:#6d5225}
+#keys{width:194px}
+#filter{min-width:100px}
+h1{margin-top:31px;font-size:clamp(29px,4vw,47px)}
+p{margin-bottom:21px}
+@media(max-width:600px){#keys{width:162px}#choose{margin-top:2px}.bar{gap:8px}.files button{padding:5px 8px}#status{font-size:14px}main{padding:18px 4%}#excel,#save{font-size:13px;padding:8px}#filter{flex-basis:120px}}
 </style>
 <body><main>
 <header><strong>RowLens</strong><span id="local"></span>
@@ -49,10 +67,19 @@ header nav a:hover{text-decoration:underline}
 <a href="https://github.com/wll4188/RowLens">GitHub ↗</a><button id="lang"></button></nav></header>
 <h1 id="title"></h1><p id="intro"></p>
 <section>
-<div><div class="files"><label id="before" for="a"></label><button data-open="a"></button></div><textarea id="a" spellcheck="false"></textarea></div>
-<div><div class="files"><label id="after" for="b"></label><button data-open="b"></button></div><textarea id="b" spellcheck="false"></textarea></div>
+<div data-side="a">
+  <div class="files"><label id="before" for="a"></label><button data-open="a"></button></div>
+  <div class="sheets" id="meta-a" hidden><span id="name-a"></span><select id="sheet-a" aria-label="Worksheet A"></select></div>
+  <textarea id="a" spellcheck="false"></textarea>
+</div>
+<div data-side="b">
+  <div class="files"><label id="after" for="b"></label><button data-open="b"></button></div>
+  <div class="sheets" id="meta-b" hidden><span id="name-b"></span><select id="sheet-b" aria-label="Worksheet B"></select></div>
+  <textarea id="b" spellcheck="false"></textarea>
+</div>
 </section>
-<input type="file" accept=".csv,.tsv,.txt" id="file" hidden>
+<input type="file" accept=".xlsx,.csv,.tsv,.txt" id="file" hidden>
+<div id="choose" class="bar" hidden></div>
 <div class="bar"><label><span id="keyLabel"></span> <input id="keys" value="Order, SKU" spellcheck="false"></label><button id="demo"></button><button id="clear"></button><button id="run"></button></div>
 <details id="options"><summary id="settings"></summary>
 <div class="bar">
@@ -60,15 +87,18 @@ header nav a:hover{text-decoration:underline}
 <label><input id="trim" type="checkbox"> <span id="trimLabel"></span></label>
 <label><input id="schema" type="checkbox"> <span id="schemaLabel"></span></label>
 </div></details>
+<p id="notice" hidden></p>
 <div id="status" role="status"></div>
 <div class="bar" id="tools" hidden>
   <select id="kind" aria-label="Status"></select>
   <input type="search" id="filter" spellcheck="false">
-  <button id="save"></button>
+  <button id="excel"></button><button id="save"></button>
   <button id="prev" aria-label="Previous">←</button><span id="page"></span><button id="next" aria-label="Next">→</button>
 </div>
 <div id="box"></div>
 </main>
+<script src="vendor/xlsx.mini.min.js"></script>
+<script src="workbook.js"></script>
 <script>
 'use strict';
 // Parse quoted spreadsheet cells, including embedded tabs and line breaks.
@@ -217,8 +247,8 @@ function show(){
         cell.textContent=v===null?'—':v===''?'""':v;tr.append(cell);
       }
     }
-    line(t(['Status','Key','Column','Before','After'],['状态','匹配键','字段','原值','新值']));
-    for(const [kind,...rest] of rows.slice(start,start+pageSize))line([names[kind],...rest],kind);
+    line([t('Status','状态'),...result.keys,t('Column','字段'),t('Before','原值'),t('After','新值')]);
+    for(const [kind,key,...rest] of rows.slice(start,start+pageSize))line([names[kind],...JSON.parse(key),...rest],kind);
     $('box').append(table);
     $('box').scrollTop=0;
 }
@@ -228,57 +258,163 @@ function language(){
   Object.assign(copy,{
     download:['Save offline','下载离线版'],settings:['Comparison options','比对选项'],skipLabel:['Ignore columns','忽略列'],
     trimLabel:['Trim non-key cells','忽略非键值首尾空格'],schemaLabel:['Compare shared columns only','仅比对共有列'],
-    save:['Export all JSON','导出完整 JSON']
+    intro:['Drop an Excel or CSV file on each side, or paste two ranges with headers. Pick the columns that identify a row.','两边各拖入一份 Excel 或 CSV，也可以粘贴带表头的数据。选择能唯一确定一行的匹配列。'],
+    notice:['Excel import uses formatted values, including hidden rows. Save a recalculated workbook before comparing formulas. A report includes all changes, even when filtered.','Excel 按格式化值读取，包含隐藏行。含公式的文件请先重算并保存。报告会导出全部变动，包括当前筛掉的记录。'],
+    excel:['Save Excel report','导出 Excel 报告'],save:['Save JSON','导出 JSON']
   });
   const selected=$('kind').value;
   $('kind').replaceChildren(new Option(t('All changes','全部变动'),'all'),
     ...labels().slice(0,3).map((name,i)=>new Option(name,String(i))));
   $('kind').value=selected||'all';
   $('filter').placeholder=t('Find in changes','搜索明细');
-  for(const button of document.querySelectorAll('[data-open]'))button.textContent=t('Open CSV / TSV','打开 CSV / TSV');
+  for(const button of document.querySelectorAll('[data-open]'))button.textContent=t('Open Excel / CSV','打开 Excel / CSV');
   for(const [id,pair] of Object.entries(copy))$(id).textContent=t(...pair);
+  chooseKeys();
 }
 $('lang').onclick=()=>{zh=!zh;language();show()};
 $('prev').onclick=()=>{page--;show()};
 $('next').onclick=()=>{page++;show()};
 $('kind').onchange=$('filter').oninput=()=>{page=0;show()};
-$('save').onclick=()=>{
-  if(!result)return;
-  const blob=new Blob([JSON.stringify(report(result),null,2)],{type:'application/json'});
+function download(blob,name){
   const a=document.createElement('a');
   a.href=URL.createObjectURL(blob);
-  a.download='rowlens.json';
+  a.download=name;
   a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+}
+$('save').onclick=()=>{
+  if(result)download(new Blob([JSON.stringify(report(result),null,2)],{type:'application/json'}),'rowlens.json');
+};
+$('excel').onclick=()=>{
+  if(!result)return;
+  try{
+    const data=RowBook.buildReport(report(result),zh);
+    download(new Blob([data],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),'rowlens.xlsx');
+  }catch(e){$('status').textContent=e.message}
 };
 for(const button of document.querySelectorAll('[data-open]')){
   button.onclick=()=>{target=button.dataset.open;$('file').click()};
 }
-$('file').onchange=async()=>{
-  const file=$('file').files[0], side=target;
+const books={a:null,b:null}, pending={a:0,b:0};
+let exampleMode=false;
+
+// Build the picker from the two headers. Custom typed keys still work on
+// very wide sheets, where drawing a button for every column is impractical.
+function chooseKeys(){
+  const box=$('choose');
+  box.replaceChildren();box.hidden=true;
+  if(!$('a').value||!$('b').value)return;
+  try{
+    const header=id=>parse($(id).value.split('\n',1)[0])[0]||[];
+    const b=new Set(header('b'));
+    const common=header('a').filter(key=>b.has(key)&&key.trim()===key&&key&&!/[,，]/.test(key));
+    if(!common.length||common.length>24)return;
+    const selected=$('keys').value.split(/[,，]/).map(k=>k.trim()).filter(k=>common.includes(k));
+    const caption=document.createElement('span');
+    caption.textContent=t('Click to match by','点选匹配列');
+    box.append(caption);
+    for(const key of new Set(common)){
+      const button=document.createElement('button'),active=selected.includes(key);
+      button.textContent=(active?'✓ ':'')+key;
+      button.setAttribute('aria-pressed',active);
+      button.onclick=()=>{
+        $('keys').value=(active?selected.filter(k=>k!==key):[...selected,key]).join(', ');
+        reset();chooseKeys();
+      };
+      box.append(button);
+    }
+    box.hidden=false;
+  }catch{ /* A partial or multiline header is still editable by hand. */ }
+}
+function releaseSide(side){
+  books[side]=null;
+  $('sheet-'+side).replaceChildren();
+  $('meta-'+side).hidden=true;
+  $('name-'+side).textContent='';
+  $('notice').hidden=!books.a&&!books.b;
+}
+function replaceSide(side,text){
+  reset();
+  $(side).value=text;
+  $('notice').hidden=!books.a&&!books.b;
+  chooseKeys();
+}
+async function loadFile(side,file){
   if(!file)return;
+  const id=++pending[side];
   reset();
   try{
     if(file.size>8000000)throw Error(t('File exceeds 8 MB','文件超过 8 MB'));
-    const converted=fromFile(await file.text(),file.name);
-    reset();
-    $(side).value=converted;
-  }catch(e){$('status').textContent=e.message}
-  finally{$('file').value=''}
+    if(!/\.(xlsx|csv|tsv|txt)$/i.test(file.name))throw Error(t('Use XLSX, CSV or TSV','请选择 XLSX、CSV 或 TSV'));
+    const excel=/\.xlsx$/i.test(file.name);
+    const data=excel?await file.arrayBuffer():await file.text();
+    if(id!==pending[side])return;
+    const book=excel?RowBook.open(data):null;
+    let content='', problem='';
+    if(book){
+      try{content=RowBook.text(book,book.SheetNames[0])}
+      catch(error){problem=error.message}
+    }else content=fromFile(data,file.name);
+    // Don't compare an imported workbook to the demonstration by accident.
+    if(exampleMode){
+      $('a').value=$('b').value=$('keys').value='';
+      exampleMode=false;
+    }
+    releaseSide(side);
+    const selector=$('sheet-'+side);
+    books[side]=book;
+    if(book){
+      for(const name of book.SheetNames)selector.add(new Option(name,name));
+    }
+    selector.hidden=!book;
+    $('name-'+side).textContent=file.name;
+    $('meta-'+side).hidden=false;
+    replaceSide(side,content);
+    if(problem)$('status').textContent=problem;
+  }catch(e){if(id===pending[side])$('status').textContent=e.message}
+}
+$('file').onchange=()=>{
+  const file=$('file').files[0];
+  $('file').value='';
+  return loadFile(target,file);
 };
+for(const side of ['a','b']){
+  const drop=document.querySelector('[data-side="'+side+'"]');
+  drop.ondragover=event=>{event.preventDefault();drop.classList.add('drop')};
+  drop.ondragleave=()=>drop.classList.remove('drop');
+  drop.ondrop=event=>{
+    event.preventDefault();drop.classList.remove('drop');
+    const files=event.dataTransfer.files;
+    if(files.length===2){loadFile('a',files[0]);loadFile('b',files[1])}
+    else if(files.length===1)loadFile(side,files[0]);
+    else $('status').textContent=t('Drop one or two files','一次拖入一到两个文件');
+  };
+  $('sheet-'+side).onchange=event=>{
+    pending[side]++;
+    try{replaceSide(side,RowBook.text(books[side],event.target.value))}
+    catch(error){replaceSide(side,'');$('status').textContent=error.message}
+  };
+  $(side).oninput=()=>{
+    pending[side]++;exampleMode=false;releaseSide(side);reset();chooseKeys();
+  };
+}
 $('run').onclick=render;
-for(const id of ['a','b','keys','skip','trim','schema'])$(id).oninput=reset;
+$('keys').oninput=()=>{reset();chooseKeys()};
+for(const id of ['skip','trim','schema'])$(id).oninput=reset;
 function clearOptions(){
+  for(const side of ['a','b']){pending[side]++;releaseSide(side)}
+  $('choose').hidden=true;
+  exampleMode=false;
   $('skip').value='';
   $('trim').checked=$('schema').checked=$('options').open=false;
 }
 $('clear').onclick=()=>{for(const id of ['a','b','keys'])$(id).value='';clearOptions();reset();$('a').focus()};
 $('demo').onclick=()=>{
   clearOptions();
-  const head='Order\tSKU\tQty\n';
-  $('a').value=head+'001\tTea\t12\n001\tCoffee\t8\n002\tMilk\t4';
-  $('b').value=head+'001\tCoffee\t8\n001\tTea\t16\n003\tJuice\t6';
-  $('keys').value='Order, SKU';render();
+  const head=t('Order\tSKU\tQty\n','订单号\t商品\t数量\n');
+  $('a').value=head+t('001\tTea\t12\n001\tCoffee\t8\n002\tMilk\t4','001\t茶\t12\n001\t咖啡\t8\n002\t牛奶\t4');
+  $('b').value=head+t('001\tCoffee\t8\n001\tTea\t16\n003\tJuice\t6','001\t咖啡\t8\n001\t茶\t16\n003\t果汁\t6');
+  $('keys').value=t('Order, SKU','订单号, 商品');exampleMode=true;chooseKeys();render();
 };
 if(location.hash==='#zh')zh=true;
 if(location.hash==='#en')zh=false;

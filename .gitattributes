@@ -1,0 +1,7 @@
+vendor/xlsx.mini.min.js -text -diff
+vendor/SheetJS-LICENSE.txt -text
+*.png binary
+*.xlsx binary
+*.js text eol=lf
+*.html text eol=lf
+*.cjs text eol=lf

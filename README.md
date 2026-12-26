@@ -1,40 +1,55 @@
 # RowLens
 
-Order 001 has two items. Someone sorted the rows and changed the quantity of tea from 12 to 16. Match by order number alone and you’ll miss which item changed. RowLens lets you match on both `Order` and `SKU`.
+Compare two Excel sheets, even after somebody sorts the rows.
 
-**[Try the live demo](https://wll4188.github.io/RowLens/)** · [Download index.html](https://github.com/wll4188/RowLens/releases/latest/download/index.html) or clone this repository and open `index.html` locally.
+[Try the example](https://wll4188.github.io/RowLens/#en) · [下载离线版](https://github.com/wll4188/RowLens/releases/latest/download/index.html) · [中文示例](https://wll4188.github.io/RowLens/#zh)
 
-[![A sample order comparison showing one changed, one added and one removed row](preview.png)](https://wll4188.github.io/RowLens/#zh)
+Order 001 has two items. The coffee stayed at 8. The tea went from 12 to 16. If you only match on the order number, which line should count? RowLens stops on the duplicate and tells you where it is. Add the SKU to the key and the answer is clear.
 
-## Try it in 30 seconds
+[![The two worksheets show a change to tea, a removed line for milk and a new one for juice](preview.png)](https://wll4188.github.io/RowLens/#zh)
 
-1. Open the file. The example shows Tea increasing from 12 to 16.
-2. Change the key from **Order, SKU** to **Order**. RowLens flags the two lines sharing order 001 instead of quietly discarding one.
-3. Clear the example. Paste two rectangular ranges including headers, enter your key column names and click **Compare**.
+## Try your own files
+
+1. Drop an Excel workbook on each side. For a dry run, download [before.xlsx](https://raw.githubusercontent.com/wll4188/RowLens/main/samples/before.xlsx) and [after.xlsx](https://raw.githubusercontent.com/wll4188/RowLens/main/samples/after.xlsx). Each has English and Chinese sheets.
+2. Choose a tab on each side and click the column names that identify a row. For these workbooks, use **Order** and **SKU**.
+3. Compare. Open **Save Excel report** for a summary and a filterable sheet with the old and new values. Both Excel and JSON include every change, even if the screen is filtered.
+
+For offline use, [download index.html](https://github.com/wll4188/RowLens/releases/latest/download/index.html) from Releases and open it locally. It includes the Excel reader. To run from source, clone this repo and open `index.html` with the adjacent scripts in place.
 
 ## 中文用法
 
-[打开中文示例](https://wll4188.github.io/RowLens/#zh)。把匹配列从 `Order, SKU` 改成 `Order`，再点比对，就会看到同一订单有两行。用自己的表时，先清空示例，再从 Excel 复制两块带表头的区域，或者直接打开 CSV / TSV 文件。
+[打开中文示例](https://wll4188.github.io/RowLens/#zh)，试着点掉「商品」再比对。订单 001 有两行，程序会把重复位置标出来。重新选上「商品」，就能看到茶从 12 份变成 16 份，咖啡没变。
 
-## Scope
+使用自己的文件时，两边各拖一份 .xlsx，选择工作表，点选匹配列，再导出 Excel 报告。报告分「摘要」和「差异明细」两张表。也可以粘贴带表头的数据，或者打开 CSV、TSV。所有计算在浏览器内完成。
 
-- Paste tab-separated cells or open UTF-8 CSV and TSV files up to 8 MB each. CSV uses commas and double quotes. Use unique column names. Key and ignored column names cannot contain commas or surrounding spaces.
-- By default column names must match. Select **Compare shared columns only** to list new and removed columns separately. **Ignore columns** removes volatile values such as timestamps from comparison. Trimming applies to non-key cells only.
-- Compares exact displayed text, including leading zeros. Formatting, underlying formulas and workbook files are outside scope. A key edit counts as removal and addition.
-- Counts refer to rows. Filter by status or search the details, 100 per page. Export saves **all** changes as JSON, regardless of filters. Missing values are null. Blank records are skipped.
-- Processing runs in the current tab. For sensitive data use the downloaded file in a trusted offline browser.
+含公式的表格请先在 Excel 里重算并保存。程序读取文件里保存的结果，无法判断它是否已经过时。隐藏行也会参与比较。
 
-## Terminal
+## Limits worth knowing
+
+- The browser accepts unencrypted .xlsx, UTF-8 CSV, TSV and plain text up to 8 MB per file. The sheet limit is 500,000 cells in the used rectangle. Use the first nonblank row as a unique header. Avoid merged cells.
+- Excel imports use SheetJS formatted text. A format such as `000` retains leading zeros. Some custom and locale-specific formats can display differently in Excel. A missing formula result stops the import when detected. Formulas are never recalculated. Hidden rows and columns count.
+- A key change is a removal and an addition. Avoid commas and surrounding whitespace in key or ignored column names. Up to 24 shared columns get clickable buttons. Wider tables use the text field.
+- Select **Compare shared columns only** to report new and removed columns separately. Exclude noisy columns such as timestamps or trim whitespace in non-key cells. A dash on screen is a missing value and an empty string displays as `""`.
+- Reports contain your data. Check the contents before sharing.
+
+## Command line
+
+With Node 18+ from the project folder:
 
 ```sh
-node cli.cjs "Order,SKU" old.csv new.tsv
+node cli.cjs --xlsx changes.xlsx "Order,SKU" samples/before.xlsx samples/after.xlsx
+node cli.cjs --sheet-a 订单 --sheet-b 订单 "订单号,商品" samples/before.xlsx samples/after.xlsx
 node cli.cjs --check --ignore Updated --trim --shared id old.csv new.csv
 ```
 
-The CLI prints JSON. With `--check`, changes to rows or columns exit 1. Invalid input exits 2. Output includes key values and cell contents. Keep private files and reports out of public logs.
+Default output is JSON. `--xlsx` creates a new workbook and refuses to overwrite a file. The first sheet is selected unless you supply a sheet name. With `--check`, changes to rows or columns exit 1. Invalid input exits 2.
 
 ## Development
 
-Run **node test.cjs** with Node 18+. No packages required. Reproducible bug reports with synthetic data are welcome.
+```sh
+node test.cjs
+node --test workbook.test.cjs
+node bundle.cjs RowLens.html
+```
 
-Inspired by [csv-diff](https://github.com/simonw/csv-diff) and the [composite key discussion](https://github.com/simonw/csv-diff/issues/36). Independent implementation.
+Excel I/O uses a [local copy of SheetJS CE 0.20.3](vendor/README.md) under [Apache 2.0](vendor/SheetJS-LICENSE.txt). The comparison logic was inspired by [csv-diff](https://github.com/simonw/csv-diff) and its [composite key discussion](https://github.com/simonw/csv-diff/issues/36).
